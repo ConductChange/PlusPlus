@@ -1,5 +1,6 @@
 package com.plusplus.manager.command;
 
+import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -14,6 +15,7 @@ final class PlusCommand extends Command implements PluginIdentifiableCommand {
 
     private final Plugin plugin;
     private final CommandExecutor executor;
+    volatile boolean on = true;
 
     PlusCommand(Plugin plugin, String name, CommandExecutor executor, String... aliases) {
         super(name, "", "/" + name, Arrays.asList(aliases));
@@ -23,7 +25,14 @@ final class PlusCommand extends Command implements PluginIdentifiableCommand {
 
     @Override
     public boolean execute(CommandSender sender, String label, String[] args) {
-        if (!plugin.isEnabled() || !testPermission(sender)) {
+        if (!plugin.isEnabled()) {
+            return true;
+        }
+        if (!on) {
+            sender.sendMessage(ChatColor.RED + "That command is turned off");
+            return true;
+        }
+        if (!testPermission(sender)) {
             return true;
         }
         boolean handled = executor.onCommand(sender, this, label, args);
@@ -44,6 +53,11 @@ final class PlusCommand extends Command implements PluginIdentifiableCommand {
             }
         }
         return super.tabComplete(sender, alias, args);
+    }
+
+    @Override
+    public boolean testPermissionSilent(CommandSender target) {
+        return on && super.testPermissionSilent(target);
     }
 
     @Override

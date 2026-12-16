@@ -10,10 +10,15 @@ import org.bukkit.plugin.Plugin;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
 public final class CommandManager {
 
@@ -22,7 +27,8 @@ public final class CommandManager {
     private final CommandMap commandMap;
     private final Map<String, Command> knownCommands;
     private final Method syncCommands;
-    private final Map<Plugin, List<Command>> owned = new HashMap<>();
+    private final Map<Plugin, List<PlusCommand>> owned = new HashMap<>();
+    private Set<String> disabled = Collections.emptySet();
     private boolean started;
     private boolean syncQueued;
 
@@ -43,6 +49,7 @@ public final class CommandManager {
         }
         String prefix = plugin.getName().toLowerCase(Locale.ROOT);
         PlusCommand command = new PlusCommand(plugin, name.toLowerCase(Locale.ROOT), executor, aliases);
+        command.on = !disabled.contains(key(command));
         if (!commandMap.register(prefix, command)) {
             String label = command.getName();
             owner.getLogger().warning("/" + label + " is taken, using /" + prefix + ":" + label);
@@ -53,15 +60,43 @@ public final class CommandManager {
     }
 
     public void remove(Plugin plugin) {
-        List<Command> commands = owned.remove(plugin);
+        List<PlusCommand> commands = owned.remove(plugin);
         if (commands == null) {
             return;
         }
-        for (Command command : commands) {
+        for (PlusCommand command : commands) {
             command.unregister(commandMap);
             knownCommands.values().removeIf(known -> known == command);
         }
         queueSync();
+    }
+
+    public void disable(Collection<String> names) {
+        Set<String> keys = new HashSet<>();
+        for (String name : names) {
+            keys.add(name.toLowerCase(Locale.ROOT));
+        }
+        disabled = keys;
+        for (List<PlusCommand> commands : owned.values()) {
+            for (PlusCommand command : commands) {
+                command.on = !keys.contains(key(command));
+            }
+        }
+        queueSync();
+    }
+
+    public Map<String, Boolean> commands() {
+        Map<String, Boolean> all = new TreeMap<>();
+        for (List<PlusCommand> commands : owned.values()) {
+            for (PlusCommand command : commands) {
+                all.put(key(command), command.on);
+            }
+        }
+        return all;
+    }
+
+    private static String key(PlusCommand command) {
+        return command.getPlugin().getName().toLowerCase(Locale.ROOT) + ":" + command.getName();
     }
 
     public void markStarted() {

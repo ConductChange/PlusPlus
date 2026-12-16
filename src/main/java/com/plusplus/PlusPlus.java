@@ -86,6 +86,7 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
             admin.setTabCompleter(executor);
         }
 
+        switchCommands();
         scheduleSaves();
         getServer().getScheduler().runTask(this, commands::markStarted);
     }
@@ -169,6 +170,14 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
         }
         saveInterval = interval;
         saveTask = getServer().getScheduler().runTaskTimer(this, data::flush, interval, interval);
+    }
+
+    void switchCommands() {
+        commands.disable(config(this).getStringList("disabled-commands"));
+    }
+
+    CommandManager commands() {
+        return commands;
     }
 
     Set<String> users() {
