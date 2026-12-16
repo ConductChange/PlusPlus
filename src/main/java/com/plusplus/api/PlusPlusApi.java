@@ -12,6 +12,8 @@ public interface PlusPlusApi {
 
     PluginData data(Plugin plugin);
 
+    DataFile file(Plugin plugin, String name);
+
     Command command(Plugin plugin, String name, CommandExecutor executor, String... aliases);
 
     MessageBus bus();

@@ -1,6 +1,7 @@
 package com.plusplus;
 
 import com.plusplus.api.Config;
+import com.plusplus.api.DataFile;
 import com.plusplus.api.MessageBus;
 import com.plusplus.api.PluginData;
 import com.plusplus.api.PlusPlusApi;
@@ -9,6 +10,7 @@ import com.plusplus.manager.bus.BusManager;
 import com.plusplus.manager.command.CommandManager;
 import com.plusplus.manager.config.ConfigManager;
 import com.plusplus.manager.data.DataManager;
+import com.plusplus.manager.file.FileManager;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.PluginCommand;
@@ -23,6 +25,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -38,8 +41,10 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
     private final Map<Plugin, PluginData> pluginData = new ConcurrentHashMap<>();
     private final Set<Plugin> users = ConcurrentHashMap.newKeySet();
     private ExecutorService io;
+    private ExecutorService fileIo;
     private ConfigManager configs;
     private DataManager data;
+    private FileManager files;
     private CommandManager commands;
     private BusManager bus;
     private BukkitTask saveTask;
@@ -47,11 +52,9 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
 
     @Override
     public void onEnable() {
-        io = Executors.newSingleThreadExecutor(task -> {
-            Thread thread = new Thread(task, "PlusPlus-IO");
-            thread.setDaemon(true);
-            return thread;
-        });
+        io = thread("PlusPlus-IO");
+        fileIo = thread("PlusPlus-Files");
+        files = new FileManager(getDataFolder().toPath().resolve("files"), fileIo);
         try {
             data = new DataManager(getDataFolder().toPath().resolve("data"), getLogger(),
                     io, this::runIo, this::runSync, id -> getServer().getPlayer(id) != null);
@@ -93,9 +96,14 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
             data.close();
         }
         io.shutdown();
+        fileIo.shutdown();
         try {
-            if (!io.awaitTermination(30, TimeUnit.SECONDS)) {
-                getLogger().severe("Gave up waiting for saves to finish");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            for (ExecutorService executor : Arrays.asList(io, fileIo)) {
+                if (!executor.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+                    getLogger().severe("Gave up waiting for saves to finish");
+                    break;
+                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -117,6 +125,12 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
     public PluginData data(Plugin plugin) {
         track(plugin);
         return pluginData.computeIfAbsent(plugin, key -> data.forPlugin(key.getName()));
+    }
+
+    @Override
+    public DataFile file(Plugin plugin, String name) {
+        track(plugin);
+        return files.get(plugin, name);
     }
 
     @Override
@@ -177,6 +191,14 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
         if (plugin != this) {
             users.add(plugin);
         }
+    }
+
+    private static ExecutorService thread(String name) {
+        return Executors.newSingleThreadExecutor(task -> {
+            Thread thread = new Thread(task, name);
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     private void runIo(Runnable task) {
