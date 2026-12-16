@@ -1,0 +1,12 @@
+name: ${project.artifactId}
+version: ${project.version}
+main: com.plusplus.PlusPlus
+author: PlusPlus
+api-version: 1.16
+commands:
+  pp:
+    aliases: [plusplus]
+    permission: plusplus.admin
+permissions:
+  plusplus.admin:
+    default: op
