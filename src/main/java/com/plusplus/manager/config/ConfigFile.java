@@ -72,6 +72,7 @@ final class ConfigFile implements Config {
             loaded.setDefaults(defaults);
             loaded.options().copyDefaults(true);
         }
+        version++;
         yaml = loaded;
         broken = failed;
         snapshot = new Snapshot(loaded);
@@ -167,7 +168,8 @@ final class ConfigFile implements Config {
         if (value instanceof String) {
             try {
                 return Double.valueOf(((String) value).trim());
-            } catch (NumberFormatException ignored) {
+            } catch (NumberFormatException notANumber) {
+                return null;
             }
         }
         return null;
@@ -186,7 +188,7 @@ final class ConfigFile implements Config {
         }
     }
 
-    private void write(String text, long current) {
+    private synchronized void write(String text, long current) {
         if (current != version) {
             return;
         }
@@ -210,6 +212,7 @@ final class ConfigFile implements Config {
                 return YamlConfiguration.loadConfiguration(reader);
             }
         } catch (IOException e) {
+            plugin.getLogger().log(Level.WARNING, "Couldn't read the default " + name, e);
             return null;
         }
     }
