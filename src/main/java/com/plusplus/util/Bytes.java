@@ -76,6 +76,9 @@ public final class Bytes {
             int result = 0;
             for (int shift = 0; shift < 35; shift += 7) {
                 int b = readByte();
+                if (shift == 28 && (b & 0x70) != 0) {
+                    throw new CorruptException("VarInt too big");
+                }
                 result |= (b & 0x7F) << shift;
                 if ((b & 0x80) == 0) {
                     return result;
@@ -88,6 +91,9 @@ public final class Bytes {
             long result = 0;
             for (int shift = 0; shift < 70; shift += 7) {
                 int b = readByte();
+                if (shift == 63 && (b & 0x7E) != 0) {
+                    throw new CorruptException("VarLong too big");
+                }
                 result |= (long) (b & 0x7F) << shift;
                 if ((b & 0x80) == 0) {
                     return result;

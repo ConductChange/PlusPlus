@@ -90,7 +90,10 @@ final class PluginStore implements PluginData {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> Key<T> unwrap(DataKey<T> key) {
+    private <T> Key<T> unwrap(DataKey<T> key) {
+        if (!(key instanceof Key) || keys.get(key.name()) != key) {
+            throw new IllegalArgumentException(key.name() + " isn't a key from this plugin");
+        }
         return (Key<T>) key;
     }
 
