@@ -33,6 +33,7 @@ public final class DataManager {
     private static final int STRING = 5;
     private static final int WHOLE_DOUBLE = 6;
     private static final long STALE_MILLIS = 60_000L;
+    private static final long TOUCH_MILLIS = 1000L;
 
     private final Path root;
     private final Path players;
@@ -70,13 +71,13 @@ public final class DataManager {
     }
 
     public void acquire(UUID owner) throws IOException {
-        if (profiles.computeIfPresent(owner, DataManager::touch) != null) {
+        if (profiles.computeIfPresent(owner, (id, current) -> touch(current)) != null) {
             return;
         }
         try {
             io.submit(() -> {
                 Profile loaded = read(owner);
-                profiles.compute(owner, (id, existing) -> touch(id, existing != null ? existing : loaded));
+                profiles.compute(owner, (id, existing) -> touch(existing != null ? existing : loaded));
                 return null;
             }).get();
         } catch (InterruptedException e) {
@@ -90,7 +91,7 @@ public final class DataManager {
     }
 
     public void release(UUID owner) {
-        Profile profile = profiles.computeIfPresent(owner, DataManager::touch);
+        Profile profile = profiles.computeIfPresent(owner, (id, current) -> touch(current));
         if (profile != null) {
             queueSave(owner, profile);
         }
@@ -103,7 +104,7 @@ public final class DataManager {
             Profile profile = entry.getValue();
             if (!id.equals(GLOBAL) && profile.touched < stale && !online.test(id)) {
                 profiles.computeIfPresent(id, (key, current) -> {
-                    queueSave(key, current);
+                    saves.execute(() -> write(key, current));
                     return current.touched >= stale ? current : null;
                 });
             } else {
@@ -130,7 +131,7 @@ public final class DataManager {
             return null;
         }
         long now = System.currentTimeMillis();
-        if (now - profile.touched > 1000) {
+        if (now - profile.touched > TOUCH_MILLIS) {
             profile.touched = now;
         }
         return profile.values.get(key);
@@ -167,7 +168,7 @@ public final class DataManager {
 
     CompletableFuture<Void> load(UUID owner) {
         CompletableFuture<Void> future = new CompletableFuture<>();
-        if (profiles.computeIfPresent(owner, DataManager::touch) != null) {
+        if (profiles.computeIfPresent(owner, (id, current) -> touch(current)) != null) {
             sync.execute(() -> future.complete(null));
             return future;
         }
@@ -175,7 +176,7 @@ public final class DataManager {
             io.execute(() -> {
                 try {
                     Profile loaded = read(owner);
-                    profiles.compute(owner, (id, existing) -> touch(id, existing != null ? existing : loaded));
+                    profiles.compute(owner, (id, existing) -> touch(existing != null ? existing : loaded));
                     sync.execute(() -> future.complete(null));
                 } catch (IOException | RuntimeException e) {
                     sync.execute(() -> future.completeExceptionally(e));
@@ -195,7 +196,7 @@ public final class DataManager {
         }
     }
 
-    private static Profile touch(UUID id, Profile profile) {
+    private static Profile touch(Profile profile) {
         profile.touched = System.currentTimeMillis();
         return profile;
     }
