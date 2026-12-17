@@ -41,14 +41,15 @@ final class StoredFile implements DataFile {
             pending = last;
         }
         try {
-            pending.get();
+            pending.exceptionally(failed -> null).get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new InterruptedIOException();
-        } catch (ExecutionException ignored) {
+        } catch (ExecutionException e) {
+            throw new IOException(e.getCause());
         }
         try {
-            return new BufferedInputStream(Files.newInputStream(path), 1 << 16);
+            return new BufferedInputStream(Files.newInputStream(path), FileUtil.BUFFER);
         } catch (NoSuchFileException e) {
             return null;
         }
@@ -85,7 +86,7 @@ final class StoredFile implements DataFile {
                 Files.createDirectories(path.getParent());
                 task.run();
                 done.complete(null);
-            } catch (Throwable e) {
+            } catch (IOException | RuntimeException | Error e) {
                 done.completeExceptionally(e);
             }
         };

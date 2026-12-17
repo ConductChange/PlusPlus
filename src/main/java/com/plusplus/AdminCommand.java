@@ -19,6 +19,7 @@ import java.util.TreeSet;
 final class AdminCommand implements TabExecutor {
 
     private static final List<String> SUBCOMMANDS = Arrays.asList("command", "plugins", "reload", "save");
+    private static final String USAGE = " <plugins|reload [plugin]|save|command [plugin:command on|off]>";
 
     private final PlusPlus plugin;
 
@@ -45,7 +46,7 @@ final class AdminCommand implements TabExecutor {
                 sender.sendMessage(ChatColor.GREEN + "Saving");
                 return true;
             default:
-                sender.sendMessage(ChatColor.RED + "/" + label + " <plugins|reload [plugin]|save|command [plugin:command on|off]>");
+                sender.sendMessage(ChatColor.RED + "/" + label + USAGE);
                 return true;
         }
     }
@@ -113,7 +114,9 @@ final class AdminCommand implements TabExecutor {
             return StringUtil.copyPartialMatches(args[2], Arrays.asList("on", "off"), new ArrayList<>());
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("reload")) {
-            return StringUtil.copyPartialMatches(args[1], plugin.users(), new ArrayList<>());
+            Set<String> names = plugin.users();
+            names.add(plugin.getName());
+            return StringUtil.copyPartialMatches(args[1], names, new ArrayList<>());
         }
         return Collections.emptyList();
     }

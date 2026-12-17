@@ -38,6 +38,11 @@ import java.util.logging.Level;
 
 public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener {
 
+    private static final int SHUTDOWN_SECONDS = 30;
+    private static final int MIN_SAVE_SECONDS = 10;
+    private static final int DEFAULT_SAVE_SECONDS = 300;
+    private static final long TICKS_PER_SECOND = 20L;
+
     private final Map<Plugin, PluginData> pluginData = new ConcurrentHashMap<>();
     private final Set<Plugin> users = ConcurrentHashMap.newKeySet();
     private ExecutorService io;
@@ -59,7 +64,7 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
             data = new DataManager(getDataFolder().toPath().resolve("data"), getLogger(),
                     io, this::runIo, this::runSync, id -> getServer().getPlayer(id) != null);
             commands = new CommandManager(this);
-        } catch (Exception e) {
+        } catch (IOException | ReflectiveOperationException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "Failed to enable", e);
             getServer().getPluginManager().disablePlugin(this);
             return;
@@ -99,7 +104,7 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
         io.shutdown();
         fileIo.shutdown();
         try {
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SHUTDOWN_SECONDS);
             for (ExecutorService executor : Arrays.asList(io, fileIo)) {
                 if (!executor.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
                     getLogger().severe("Gave up waiting for saves to finish");
@@ -161,7 +166,8 @@ public final class PlusPlus extends JavaPlugin implements PlusPlusApi, Listener 
     }
 
     void scheduleSaves() {
-        long interval = Math.max(10, config(this).getInt("save-interval-seconds", 300)) * 20L;
+        int seconds = config(this).getInt("save-interval-seconds", DEFAULT_SAVE_SECONDS);
+        long interval = Math.max(MIN_SAVE_SECONDS, seconds) * TICKS_PER_SECOND;
         if (saveTask != null && interval == saveInterval) {
             return;
         }

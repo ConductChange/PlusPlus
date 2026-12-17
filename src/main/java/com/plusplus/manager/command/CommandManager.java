@@ -32,14 +32,11 @@ public final class CommandManager {
     private boolean started;
     private boolean syncQueued;
 
-    @SuppressWarnings("unchecked")
     public CommandManager(Plugin owner) throws ReflectiveOperationException {
         this.owner = owner;
         this.server = owner.getServer();
         this.commandMap = (CommandMap) server.getClass().getMethod("getCommandMap").invoke(server);
-        Field known = SimpleCommandMap.class.getDeclaredField("knownCommands");
-        known.setAccessible(true);
-        this.knownCommands = (Map<String, Command>) known.get(commandMap);
+        this.knownCommands = findKnownCommands();
         this.syncCommands = findSyncCommands();
     }
 
@@ -103,12 +100,25 @@ public final class CommandManager {
         started = true;
     }
 
+    @SuppressWarnings("unchecked")
+    private Map<String, Command> findKnownCommands() {
+        try {
+            Field known = SimpleCommandMap.class.getDeclaredField("knownCommands");
+            known.setAccessible(true);
+            return (Map<String, Command>) known.get(commandMap);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            owner.getLogger().warning("Can't reach the command map, commands stay registered until a restart");
+            return new HashMap<>();
+        }
+    }
+
     private Method findSyncCommands() {
         try {
             Method method = server.getClass().getDeclaredMethod("syncCommands");
             method.setAccessible(true);
             return method;
-        } catch (Exception e) {
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            owner.getLogger().info("Can't refresh command lists for players, new commands show after a relog");
             return null;
         }
     }
@@ -122,7 +132,7 @@ public final class CommandManager {
             syncQueued = false;
             try {
                 syncCommands.invoke(server);
-            } catch (Exception e) {
+            } catch (ReflectiveOperationException | RuntimeException e) {
                 owner.getLogger().warning("Command sync failed: " + e);
             }
         });

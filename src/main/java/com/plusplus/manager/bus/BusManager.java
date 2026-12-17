@@ -40,8 +40,8 @@ public final class BusManager implements MessageBus {
                 if (handler.accept(message)) {
                     delivered++;
                 }
-            } catch (Throwable t) {
-                logger.log(Level.WARNING, "Error in " + channel + " handler from " + handler.owner.getName(), t);
+            } catch (RuntimeException | LinkageError e) {
+                logger.log(Level.WARNING, "Error in " + channel + " handler from " + handler.owner.getName(), e);
             }
         }
         return delivered;

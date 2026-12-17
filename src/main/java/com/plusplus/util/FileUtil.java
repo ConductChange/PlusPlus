@@ -17,6 +17,10 @@ import java.nio.file.StandardOpenOption;
 
 public final class FileUtil {
 
+    public static final int BUFFER = 1 << 16;
+
+    private static volatile boolean folderSync = true;
+
     private FileUtil() {
     }
 
@@ -35,8 +39,8 @@ public final class FileUtil {
     public static void writeAtomic(Path file, DataFile.Body body) throws IOException {
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         try (FileChannel channel = FileChannel.open(tmp, StandardOpenOption.CREATE,
-                StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-            OutputStream out = new BufferedOutputStream(Channels.newOutputStream(channel), 1 << 16);
+                StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
+             OutputStream out = new BufferedOutputStream(Channels.newOutputStream(channel), BUFFER)) {
             body.writeTo(out);
             out.flush();
             channel.force(false);
@@ -78,9 +82,13 @@ public final class FileUtil {
     }
 
     private static void syncFolder(Path folder) {
+        if (!folderSync) {
+            return;
+        }
         try (FileChannel channel = FileChannel.open(folder, StandardOpenOption.READ)) {
             channel.force(true);
         } catch (IOException unsupported) {
+            folderSync = false;
         }
     }
 }

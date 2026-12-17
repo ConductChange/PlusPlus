@@ -33,24 +33,35 @@ final class KeyTable {
         this.logger = logger;
         this.io = io;
         if (Files.exists(file)) {
-            try {
-                load(file);
-                saved = names.size();
-                if (!Files.exists(backup)) {
-                    Files.copy(file, backup);
-                }
+            if (loadMain()) {
                 return;
-            } catch (Bytes.CorruptException e) {
-                if (!Files.exists(backup)) {
-                    throw new IOException(file.getFileName() + " is corrupt and has no backup", e);
-                }
-                logger.severe(file.getFileName() + " is corrupt, using " + backup.getFileName());
             }
         } else if (Files.exists(backup)) {
             logger.severe(file.getFileName() + " is missing, using " + backup.getFileName());
         } else {
             return;
         }
+        recover();
+    }
+
+    private boolean loadMain() throws IOException {
+        try {
+            load(file);
+        } catch (Bytes.CorruptException e) {
+            if (!Files.exists(backup)) {
+                throw new IOException(file.getFileName() + " is corrupt and has no backup", e);
+            }
+            logger.severe(file.getFileName() + " is corrupt, using " + backup.getFileName());
+            return false;
+        }
+        saved = names.size();
+        if (!Files.exists(backup)) {
+            Files.copy(file, backup);
+        }
+        return true;
+    }
+
+    private void recover() throws IOException {
         ids.clear();
         names.clear();
         load(backup);
